@@ -1,0 +1,145 @@
+name: Build Redmi 6A (cactus) LXC Kernel
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 'LXC config profile (full = include MEMCG, safe = omit MEMCG for MTK vendor ABI)'
+        required: true
+        default: 'full'
+        type: choice
+        options:
+          - full
+          - safe
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine build profile
+        id: cfg
+        run: |
+          PROFILE="${{ github.event.inputs.profile || 'full' }}"
+          echo "profile=$PROFILE" >> "$GITHUB_OUTPUT"
+          echo "Building profile: $PROFILE"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
+            git libelf-dev libncurses5-dev libssl-dev lz4 python2 python3 \
+            rsync unzip xz-utils zip device-tree-compiler cpio kmod
+
+      - name: Clone Xiaomi cactus-p-oss kernel source (4.9.117)
+        run: |
+          git clone --depth=1 --branch cactus-p-oss \
+            https://github.com/MiCode/Xiaomi_Kernel_OpenSource.git kernel
+
+      - name: Clone AOSP ARM GCC 4.9 toolchain (pie-release)
+        run: |
+          git clone --depth=1 --branch pie-release \
+            https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 toolchain
+
+      - name: Clone AnyKernel3
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git anykernel3
+
+      - name: Generate and merge LXC kernel config
+        run: |
+          export ARCH=arm
+          export SUBARCH=arm
+          export CROSS_COMPILE="$PWD/toolchain/bin/arm-linux-androideabi-"
+          export PATH="$PWD/toolchain/bin:$PATH"
+
+          mkdir -p out
+          make -C kernel O="$PWD/out" cactus_defconfig
+
+          if [ "${{ steps.cfg.outputs.profile }}" = "full" ]; then
+            cat configs/lxc-safe.config configs/lxc-full.config > merged-lxc.config
+          else
+            cp configs/lxc-safe.config merged-lxc.config
+          fi
+
+          # Apply config fragment via kernel merge_config.sh
+          cd kernel
+          ./scripts/kconfig/merge_config.sh -m -O "$OLDPWD/out" "$OLDPWD/out/.config" "$OLDPWD/merged-lxc.config"
+          cd "$OLDPWD"
+
+          make -C kernel O="$PWD/out" olddefconfig
+
+          # Record LXC verification snapshot
+          grep -E '^(CONFIG_(NAMESPACES|UTS_NS|IPC_NS|USER_NS|PID_NS|NET_NS|CGROUPS|CGROUP_|MEMCG|CPUSETS|BLK_CGROUP|VETH|BRIDGE|MACVLAN|IPVLAN|OVERLAY_FS|SECCOMP|SYSVIPC|POSIX_MQUEUE|DEVTMPFS|DEVPTS_MULTIPLE_INSTANCES|DYNAMIC_DEBUG|NETFILTER|NF_NAT|IP_NF_IPTABLES|IP_NF_TARGET_MASQUERADE|LOCALVERSION)|# CONFIG_(MEMCG|USER_NS|PID_NS|NET_NS|VETH|OVERLAY_FS) is not set)' out/.config > out/lxc-config-check.txt || true
+          echo "=== LXC CONFIG CHECK ==="
+          cat out/lxc-config-check.txt
+
+      - name: Compile zImage-dtb
+        run: |
+          export ARCH=arm
+          export SUBARCH=arm
+          export CROSS_COMPILE="$PWD/toolchain/bin/arm-linux-androideabi-"
+          export PATH="$PWD/toolchain/bin:$PATH"
+          export KBUILD_BUILD_USER=sen
+          export KBUILD_BUILD_HOST=github-actions
+
+          make -C kernel O="$PWD/out" -j"$(nproc)" zImage-dtb
+
+          ls -lh out/arch/arm/boot/
+
+      - name: Package AnyKernel3 flashable zip
+        run: |
+          PROFILE="${{ steps.cfg.outputs.profile }}"
+          STAMP="$(date +%Y%m%d-%H%M)"
+          ZIP_NAME="cactus-4.9.117-lxc-${PROFILE}-${STAMP}.zip"
+
+          cp out/arch/arm/boot/zImage-dtb anykernel3/zImage-dtb
+          cat > anykernel3/anykernel.sh << 'AK_EOF'
+          ### AnyKernel3 Ramdisk Mod Script
+          properties() { '
+          kernel.string=Redmi 6A (cactus) 4.9.117 LXC Kernel
+          do.devicecheck=1
+          do.modules=0
+          do.systemless=1
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=cactus
+          device.name2=cereus
+          supported.versions=9
+          '; }
+
+          block=/dev/block/platform/bootdevice/by-name/boot;
+          is_slot_device=0;
+          ramdisk_compression=auto;
+
+          . tools/ak3-core.sh;
+
+          dump_boot;
+          write_boot;
+          AK_EOF
+          chmod +x anykernel3/anykernel.sh
+
+          cd anykernel3
+          zip -r9 "../${ZIP_NAME}" . -x ".git/*" "README.md" "*placeholder"
+          cd ..
+
+          mkdir -p dist
+          mv "${ZIP_NAME}" dist/
+          cp out/arch/arm/boot/zImage-dtb dist/
+          cp out/.config dist/kernel.config
+          cp out/lxc-config-check.txt dist/
+          sha256sum dist/* > dist/checksums.sha256
+          ls -lh dist/
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cactus-lxc-${{ steps.cfg.outputs.profile }}
+          path: dist/
+          retention-days: 30
