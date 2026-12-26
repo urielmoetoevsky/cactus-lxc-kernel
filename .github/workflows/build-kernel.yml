@@ -89,7 +89,15 @@ jobs:
           export KBUILD_BUILD_USER=sen
           export KBUILD_BUILD_HOST=github-actions
 
-          make -C kernel O="$PWD/out" -j"$(nproc)" zImage-dtb
+          # Legacy 4.9 MTK build fixes for Ubuntu 22.04 host:
+          # 1) DrvGen.py & DCT scripts require Python 2 as `python`
+          # 2) GCC 10+ defaults to -fno-common which breaks old scripts/dtc yylloc
+          mkdir -p "$HOME/py2bin"
+          ln -sf "$(which python2)" "$HOME/py2bin/python"
+          export PATH="$HOME/py2bin:$PATH"
+          sed -i '1s|^#!.*python$|#!/usr/bin/env python2|' kernel/tools/dct/DrvGen.py
+
+          make -C kernel O="$PWD/out" HOSTCFLAGS="-O2 -fcommon" -j"$(nproc)" zImage-dtb
 
           ls -lh out/arch/arm/boot/
 
