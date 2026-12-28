@@ -78,6 +78,7 @@ for fn in ("fillrect", "copyarea", "imageblit"):
 
 # 6. Disable no-op mtkfb_soft_cursor so fbcon draws cursor via soft_cursor/fb_imageblit
 src = src.replace("\t.fb_cursor = mtkfb_soft_cursor,", "\t.fb_cursor = NULL,")
+src = src.replace("static int mtkfb_soft_cursor(", "static int __maybe_unused mtkfb_soft_cursor(")
 
 assert src != orig, "No changes applied!"
 with open(path, "w") as f:
