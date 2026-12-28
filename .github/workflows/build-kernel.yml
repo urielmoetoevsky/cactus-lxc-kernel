@@ -130,13 +130,13 @@ jobs:
           make -C "$OUT" M="$CONN/wlan/adaptor" $COMMON_FLAGS             CONFIG_MTK_COMBO_CHIP='"CONSYS_6765"'             KBUILD_EXTRA_SYMBOLS="$CONN/common/Module.symvers"             -j"$(nproc)" modules
 
           echo "=== Building wlan_drv_gen4m.ko ==="
-          make -C "$OUT" M="$CONN/wlan/core/gen4m" $COMMON_FLAGS             CONFIG_MTK_COMBO_WIFI_HIF=axi             MTK_COMBO_CHIP=CONNAC             WLAN_CHIP_ID=6765             MTK_ANDROID_WMT=y             KBUILD_CFLAGS_MODULE="-DMODULE -Wno-error"             KBUILD_EXTRA_SYMBOLS="$CONN/common/Module.symvers"             -j"$(nproc)" modules
+          make -C "$OUT" M="$CONN/wlan/core/gen4m" $COMMON_FLAGS             CONFIG_MTK_COMBO_WIFI_HIF=axi             MTK_COMBO_CHIP=CONNAC             WLAN_CHIP_ID=6765             MTK_ANDROID_WMT=y             KBUILD_CFLAGS_MODULE="-DMODULE -Wno-error"             KBUILD_EXTRA_SYMBOLS="$CONN/common/Module.symvers $CONN/wlan/adaptor/Module.symvers"             -j"$(nproc)" modules
 
           mkdir -p dist/modules
           cp "$CONN/common/wmt_drv.ko" dist/modules/
           cp "$CONN/bt/mt66xx/wmt/bt_drv.ko" dist/modules/
           cp "$CONN/wlan/adaptor/wmt_chrdev_wifi.ko" dist/modules/
-          cp "$CONN/wlan/core/gen4m/wlan_drv_gen4m.ko" dist/modules/
+          cp "$CONN/wlan/core/gen4m/wlan_6765_axi.ko" dist/modules/wlan_drv_gen4m.ko
           ls -lh dist/modules/
 
       - name: Package AnyKernel3 flashable zip
