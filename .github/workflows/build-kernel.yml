@@ -8,7 +8,7 @@ on:
       profile:
         description: 'LXC config profile (full = include MEMCG, safe = omit MEMCG for MTK vendor ABI)'
         required: true
-        default: 'full'
+        default: 'safe'
         type: choice
         options:
           - full
@@ -26,7 +26,7 @@ jobs:
       - name: Determine build profile
         id: cfg
         run: |
-          PROFILE="${{ github.event.inputs.profile || 'full' }}"
+          PROFILE="${{ github.event.inputs.profile || 'safe' }}"
           echo "profile=$PROFILE" >> "$GITHUB_OUTPUT"
           echo "Building profile: $PROFILE"
 
@@ -76,7 +76,7 @@ jobs:
           make -C kernel O="$PWD/out" olddefconfig
 
           # Record LXC verification snapshot
-          grep -E '^(CONFIG_(NAMESPACES|UTS_NS|IPC_NS|USER_NS|PID_NS|NET_NS|CGROUPS|CGROUP_|MEMCG|CPUSETS|BLK_CGROUP|VETH|BRIDGE|MACVLAN|IPVLAN|OVERLAY_FS|SECCOMP|SYSVIPC|POSIX_MQUEUE|DEVTMPFS|DEVPTS_MULTIPLE_INSTANCES|DYNAMIC_DEBUG|NETFILTER|NF_NAT|IP_NF_IPTABLES|IP_NF_TARGET_MASQUERADE|LOCALVERSION)|# CONFIG_(MEMCG|USER_NS|PID_NS|NET_NS|VETH|OVERLAY_FS) is not set)' out/.config > out/lxc-config-check.txt || true
+          grep -E '^(CONFIG_(NAMESPACES|UTS_NS|IPC_NS|USER_NS|PID_NS|NET_NS|CGROUPS|CGROUP_|MEMCG|CPUSETS|BLK_CGROUP|VETH|BRIDGE|MACVLAN|IPVLAN|OVERLAY_FS|SECCOMP|SYSVIPC|POSIX_MQUEUE|DEVTMPFS|DEVPTS_MULTIPLE_INSTANCES|DYNAMIC_DEBUG|NETFILTER|NF_NAT|IP_NF_IPTABLES|IP_NF_TARGET_MASQUERADE|LOCALVERSION|MODVERSIONS)|# CONFIG_(MEMCG|USER_NS|PID_NS|NET_NS|VETH|OVERLAY_FS) is not set)' out/.config > out/lxc-config-check.txt || true
           echo "=== LXC CONFIG CHECK ==="
           cat out/lxc-config-check.txt
 
@@ -122,9 +122,9 @@ jobs:
           supported.versions=9
           '; }
 
-          block=/dev/block/platform/bootdevice/by-name/boot;
-          is_slot_device=0;
-          ramdisk_compression=auto;
+          BLOCK=/dev/block/platform/bootdevice/by-name/boot;
+          IS_SLOT_DEVICE=0;
+          RAMDISK_COMPRESSION=auto;
 
           . tools/ak3-core.sh;
 
