@@ -101,6 +101,44 @@ jobs:
 
           ls -lh out/arch/arm/boot/
 
+      - name: Clone & compile MT6765 connectivity modules (Pie 4.9)
+        run: |
+          export ARCH=arm
+          export SUBARCH=arm
+          export CROSS_COMPILE="$PWD/toolchain/bin/arm-linux-androideabi-"
+          export PATH="$HOME/py2bin:$PWD/toolchain/bin:$PATH"
+
+          TOP="$PWD"
+          OUT="$PWD/out"
+          CONN="$TOP/vendor/mediatek/kernel_modules/connectivity"
+          mkdir -p "$CONN/bt/mt66xx" "$CONN/wlan/core"
+
+          git clone --depth=1 --branch Pie-9-release-POBS             https://github.com/MotorolaMobilityLLC/vendor-mediatek-kernel_modules-connectivity-common.git             "$CONN/common"
+          git clone --depth=1 --branch android-9-release-poa             https://github.com/MotorolaMobilityLLC/vendor-mediatek-kernel_modules-connectivity-bt-mt66xx.git             "$CONN/bt/mt66xx/wmt"
+          git clone --depth=1 --branch Pie-9-release-POBS             https://github.com/MotorolaMobilityLLC/vendor-mediatek-kernel_modules-connectivity-wlan-adaptor.git             "$CONN/wlan/adaptor"
+          git clone --depth=1 --branch Pie-9-release-POBS             https://github.com/MotorolaMobilityLLC/vendor-mediatek-kernel_modules-connectivity-wlan-core-gen4m.git             "$CONN/wlan/core/gen4m"
+
+          COMMON_FLAGS="TOP=$TOP KERNEL_OUT=$OUT AUTOCONF_H=$OUT/include/generated/autoconf.h MTK_PLATFORM=mt6765 CONFIG_MTK_COMBO=y CONFIG_MTK_CONN_LTE_IDC_SUPPORT=y CONFIG_MTK_CONNSYS_DEDICATED_LOG_PATH=y TARGET_BUILD_VARIANT=user"
+
+          echo "=== Building wmt_drv.ko ==="
+          make -C "$OUT" M="$CONN/common" $COMMON_FLAGS             CONFIG_MTK_COMBO_CHIP='"CONSYS_6765"'             KBUILD_CFLAGS_MODULE="-DMODULE -Wno-error"             -j"$(nproc)" modules
+
+          echo "=== Building bt_drv.ko ==="
+          make -C "$OUT" M="$CONN/bt/mt66xx/wmt" $COMMON_FLAGS             CONFIG_MTK_COMBO_CHIP='"CONSYS_6765"'             KBUILD_EXTRA_SYMBOLS="$CONN/common/Module.symvers"             -j"$(nproc)" modules
+
+          echo "=== Building wmt_chrdev_wifi.ko ==="
+          make -C "$OUT" M="$CONN/wlan/adaptor" $COMMON_FLAGS             CONFIG_MTK_COMBO_CHIP='"CONSYS_6765"'             KBUILD_EXTRA_SYMBOLS="$CONN/common/Module.symvers"             -j"$(nproc)" modules
+
+          echo "=== Building wlan_drv_gen4m.ko ==="
+          make -C "$OUT" M="$CONN/wlan/core/gen4m" $COMMON_FLAGS             CONFIG_MTK_COMBO_WIFI_HIF=axi             MTK_COMBO_CHIP=CONNAC             WLAN_CHIP_ID=6765             MTK_ANDROID_WMT=y             KBUILD_CFLAGS_MODULE="-DMODULE -Wno-error"             KBUILD_EXTRA_SYMBOLS="$CONN/common/Module.symvers"             -j"$(nproc)" modules
+
+          mkdir -p dist/modules
+          cp "$CONN/common/wmt_drv.ko" dist/modules/
+          cp "$CONN/bt/mt66xx/wmt/bt_drv.ko" dist/modules/
+          cp "$CONN/wlan/adaptor/wmt_chrdev_wifi.ko" dist/modules/
+          cp "$CONN/wlan/core/gen4m/wlan_drv_gen4m.ko" dist/modules/
+          ls -lh dist/modules/
+
       - name: Package AnyKernel3 flashable zip
         run: |
           PROFILE="${{ steps.cfg.outputs.profile }}"
@@ -142,7 +180,7 @@ jobs:
           cp out/arch/arm/boot/zImage-dtb dist/
           cp out/.config dist/kernel.config
           cp out/lxc-config-check.txt dist/
-          sha256sum dist/* > dist/checksums.sha256
+          find dist -maxdepth 2 -type f ! -name checksums.sha256 | sort | xargs sha256sum > dist/checksums.sha256
           ls -lh dist/
 
       - name: Upload build artifacts
