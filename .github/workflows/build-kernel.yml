@@ -54,10 +54,10 @@ jobs:
 
       - name: Generate and merge LXC kernel config
         run: |
-          # Fix missing <linux/console.h> in MT6765 mtkfb.c when CONFIG_VT/FRAMEBUFFER_CONSOLE=y
+          # Patch MT6765 mtkfb.c for native fbcon (console.h, ABGR colors, flush wrappers, cursor)
           MTKFB=kernel/drivers/misc/mediatek/video/mt6765/videox/mtkfb.c
-          if [ -f "$MTKFB" ] && ! grep -q '<linux/console.h>' "$MTKFB"; then
-            sed -i '1i #include <linux/console.h>' "$MTKFB"
+          if [ -f "$MTKFB" ]; then
+            python3 scripts/patch_mtkfb_fbcon.py "$MTKFB"
           fi
           export ARCH=arm
           export SUBARCH=arm
